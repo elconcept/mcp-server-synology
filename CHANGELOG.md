@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-07
+
 ### Added
 - **`MCP_DISABLED_TOOL_DOMAINS`** — withhold whole tool domains from the catalog,
   comma-separated `tools/<domain>.py` module names (`MCP_DISABLED_TOOL_DOMAINS=container,nfs`).
@@ -30,10 +32,9 @@
   Bounded pages and the small lookup lists (`list_projects`, `list_networks`, `list_registries`)
   keep the retry. This is the other half of #157's suggestion to avoid automatic retries of
   expensive inventory calls.
-- **Startup log distinguishes the two withholding filters** — it now reports how many tools
-  `MCP_TOOL_PROFILE` withheld and how many `MCP_DISABLED_TOOL_DOMAINS` did, instead of one
-  combined number under the profile label, which made `full` read as a contradiction when a
-  domain was disabled.
+- **Startup log reports both withholding filters** — alongside the count `MCP_TOOL_PROFILE`
+  withheld, it now reports how many tools `MCP_DISABLED_TOOL_DOMAINS` removed, so a deployment
+  can tell from one line which filter is responsible for a missing tool.
 
 ### Fixed
 - **Audit `duration_ms` no longer reports a clock reading** — the pre-execution records that go
@@ -60,8 +61,23 @@
   rather than moved to a builder stage. A new `docker-ci.yml` workflow builds both platforms when
   the Dockerfile, `.dockerignore` or anything the Dockerfile copies changes, asserts the amd64
   image has no compiler and no Debian build packages and runs as the promised non-root user, and
-  runs the entrypoint far enough to register its tools. It does not watch for a re-tagged base
-  image, and it does not scan for vulnerabilities. (#156)
+  runs the entrypoint far enough to register its tools, then Trivy-scans the built image
+  and fails on any CRITICAL finding (HIGH findings are reported in the job summary only). (#156)
+- **The Docker base image is pinned and refreshed by Dependabot** — the Dockerfile
+  pins `python:3.13.18-slim` by tag and digest, and Dependabot opens a PR for each new
+  3.13.x release, which `docker-ci.yml` builds, scans and smoke-tests. Newer Python
+  minors are ignored. **The image's base is frozen to the pin until such a PR is merged**,
+  instead of following `python:3.13-slim` on each release build. Dependabot is not
+  guaranteed to notice a rebuild of the same tag, so a new weekly workflow,
+  `base-image-drift.yml`, fails when the pin no longer matches its tags and prints
+  the manual update. It only reports; it opens no PR. (#165)
+- **Container project create and update no longer return environment values** — `update_project`
+  returned DSM's raw project `update` response, which carries docker-inspect output for every
+  container, `Config.Env` included as `NAME=value` strings. `create_project` with compose content
+  returns that same response, so both tools handed those values to the MCP client. Both results
+  now go through the sanitising that `get_container` and `get_project` already apply (#144):
+  environment variable names only, and the echoed compose source is dropped as well. Errors
+  are returned unchanged. (#153)
 
 
 ## [1.9.0] - 2026-11-21
